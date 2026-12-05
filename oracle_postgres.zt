@@ -319,9 +319,9 @@ fn first_text(result: Result[QueryResult, Str], column: Str) -> Str {
 
 fn check_live(db: Postgres, t: mut Tally) -> Result[Unit, Str] uses io, net, rand, task {
     let created = run_script(db, "create temp table ct (a int)")?
-    expect(mut t, "copy in", failure_of(query(db, "copy ct from stdin", [])) == "0A000: COPY is not supported by std.postgres", "")
+    expect(mut t, "copy in", failure_of(query(db, "copy ct from stdin", [])) == "0A000: COPY is not supported by zontan-postgres", "")
     expect(mut t, "after copy in, one ReadyForQuery", first_int(query(db, "select 7 as n", []), "n") == 7, "")
-    expect(mut t, "copy out", failure_of(query(db, "copy (select 1) to stdout", [])) == "0A000: COPY is not supported by std.postgres", "")
+    expect(mut t, "copy out", failure_of(query(db, "copy (select 1) to stdout", [])) == "0A000: COPY is not supported by zontan-postgres", "")
     expect(mut t, "after copy out", first_int(query(db, "select 8 as n", []), "n") == 8, "")
     let domained = query(db, "select x, m, ms from domained", [])?
     print("live: domain column value ${json_text(domained.rows[0]["x"])}, enum ${json_text(domained.rows[0]["m"])}, enum[] ${json_text(domained.rows[0]["ms"])}")
@@ -402,7 +402,7 @@ fn check_auth(hostport: Str, t: mut Tally) -> Unit uses io, net, rand, task {
         ["postgres://md5_user:md5%20pw${at}", "connected as md5_user"],
         ["postgres://scram_user:wrong${at}", "28P01: password authentication failed for user \"scram_user\""],
         ["postgres://md5_user:wrong${at}", "28P01: password authentication failed for user \"md5_user\""],
-        ["postgres://clear_user:clear%20pw${at}", "08001: 127.0.0.1:PORT: the server asks for a cleartext password, which std.postgres sends only over TLS; use sslmode=require, or scram-sha-256 in pg_hba.conf"],
+        ["postgres://clear_user:clear%20pw${at}", "08001: 127.0.0.1:PORT: the server asks for a cleartext password, which zontan-postgres sends only over TLS; use sslmode=require, or scram-sha-256 in pg_hba.conf"],
         ["postgres://scram_user${at}", "08001: 127.0.0.1:PORT: the server asks for a password and the URL has none (postgres://user:password@host:port/database)"],
         ["postgres://trust_user@${hostport}/nodb", "3D000: database \"nodb\" does not exist"],
         ["postgres://trust_user@127.0.0.1:1/oracle", "08001: 127.0.0.1:1: connection refused"],

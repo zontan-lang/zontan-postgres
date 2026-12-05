@@ -197,10 +197,10 @@ const GS2_HEADER: Str = "n,,"
 const CLOSED_TEXT: Str = "08003: the Postgres connection is closed; connect again with connect_postgres"
 const BUSY_TEXT: Str = "08003: the Postgres connection is busy with another call; make this call after that one returns"
 const OTHER_TASK_TEXT: Str = "08003: the Postgres connection was opened by another task; connect in the task that uses it"
-const NESTED_TEXT: Str = "25001: a transaction is already open on this connection; std.postgres has no savepoints, so run the work in the open transaction"
-const COPY_TEXT: Str = "0A000: COPY is not supported by std.postgres"
+const NESTED_TEXT: Str = "25001: a transaction is already open on this connection; zontan-postgres has no savepoints, so run the work in the open transaction"
+const COPY_TEXT: Str = "0A000: COPY is not supported by zontan-postgres"
 const URL_FORM: Str = "postgres://user:password@host:port/database"
-const CLEARTEXT_TEXT: Str = "the server asks for a cleartext password, which std.postgres sends only over TLS; use sslmode=require, or scram-sha-256 in pg_hba.conf"
+const CLEARTEXT_TEXT: Str = "the server asks for a cleartext password, which zontan-postgres sends only over TLS; use sslmode=require, or scram-sha-256 in pg_hba.conf"
 const URL_PARAMETERS: Str = "sslmode, application_name, channel_binding"
 
 pub fn connect_postgres(url: Str) -> Result[Postgres, Str] uses net, rand, task {
@@ -472,13 +472,13 @@ fn parsed_url(url: Str) -> Result[Target, Str] {
                 target.application_name = value
             } else if name == "channel_binding" {
                 if value == "require" {
-                    return Err(url_error("channel_binding=require: std.postgres has no channel binding; use channel_binding=prefer or leave it out"))
+                    return Err(url_error("channel_binding=require: zontan-postgres has no channel binding; use channel_binding=prefer or leave it out"))
                 }
                 if value != "disable" && value != "prefer" {
                     return Err(url_error("channel_binding=${value}: use disable or prefer"))
                 }
             } else {
-                return Err(url_error("unknown parameter `${name}`; std.postgres reads ${URL_PARAMETERS}"))
+                return Err(url_error("unknown parameter `${name}`; zontan-postgres reads ${URL_PARAMETERS}"))
             }
         }
     }
@@ -518,7 +518,7 @@ fn split_host(text: Str) -> Result[HostPort, Str] {
     }
     let host = pieces[0]
     if host == "" {
-        return Err(url_error("the host is missing; std.postgres has no Unix sockets, so write localhost (${URL_FORM})"))
+        return Err(url_error("the host is missing; zontan-postgres has no Unix sockets, so write localhost (${URL_FORM})"))
     }
     let port = if pieces.len() == 2 { port_number(pieces[1])? } else { DEFAULT_PORT }
     Ok(HostPort { host: host, port: port })
@@ -665,7 +665,7 @@ fn xor_bytes(a: Bytes, b: Bytes) -> Bytes {
 fn scram_final(password: Str, nonce: Str, first_bare: Str, server_first: Str) -> Result[ScramFinal, Str] {
     let fields = scram_attributes(server_first)
     if fields.has_key("m") {
-        return Err("the server's SCRAM message asks for an extension std.postgres does not have")
+        return Err("the server's SCRAM message asks for an extension zontan-postgres does not have")
     }
     let server_nonce = fields.get("r").unwrap_or("")
     if !server_nonce.starts_with(nonce) || byte_len(server_nonce) <= byte_len(nonce) {
@@ -880,7 +880,7 @@ fn parameter_status(s: mut Session, m: Message) -> Result[Unit, Str] {
         return Err(protocol_error(mut s, "a ParameterStatus message is malformed"))
     }
     if name == "client_encoding" && value != "UTF8" {
-        return Err(protocol_error(mut s, "the server switched client_encoding to ${value}; std.postgres reads UTF8 only"))
+        return Err(protocol_error(mut s, "the server switched client_encoding to ${value}; zontan-postgres reads UTF8 only"))
     }
     Ok(())
 }
@@ -983,7 +983,7 @@ fn authenticated(s: mut Session, target: Target, nonce: Str) -> Result[Unit, Str
                     mechanisms = mechanisms.push(name)
                 }
                 if !mechanisms.contains(SCRAM_MECHANISM) {
-                    return Err(refused(s, "the server offers SASL ${mechanisms.join(", ")}; std.postgres speaks SCRAM-SHA-256 without channel binding"))
+                    return Err(refused(s, "the server offers SASL ${mechanisms.join(", ")}; zontan-postgres speaks SCRAM-SHA-256 without channel binding"))
                 }
                 let password = password_of(s, target)?
                 let first = to_bytes("${GS2_HEADER}${first_bare}")
@@ -1020,14 +1020,14 @@ fn authenticated(s: mut Session, target: Target, nonce: Str) -> Result[Unit, Str
                 let password = password_of(s, target)?
                 send(mut s, message(PASSWORD, cstring(password)))?
             } else {
-                return Err(refused(s, "the server asks for ${method_name(code)} authentication; std.postgres speaks trust, SCRAM-SHA-256 and MD5"))
+                return Err(refused(s, "the server asks for ${method_name(code)} authentication; zontan-postgres speaks trust, SCRAM-SHA-256 and MD5"))
             }
         } else if m.kind == ERROR_RESPONSE {
             let e = server_error(s, m)
             s.broken = true
             let reason = error_text(e, "")
             if e.code == "28P01" && !is_ascii(target.password.unwrap_or("")) {
-                return Err("${reason}; the password is not ASCII: std.postgres sends it as UTF-8 without SASLprep, so a password that SASLprep changes does not match")
+                return Err("${reason}; the password is not ASCII: zontan-postgres sends it as UTF-8 without SASLprep, so a password that SASLprep changes does not match")
             }
             return Err(reason)
         } else if m.kind == READY_FOR_QUERY {
@@ -1656,7 +1656,7 @@ test "URL: every mistake is an 08001 error that names the fix" {
     assert url_failure("mysql://app@localhost/db") == "08001: postgres URL: it must start with postgres:// (postgres://user:password@host:port/database)"
     assert url_failure("postgres://localhost/db") == "08001: postgres URL: the user is missing (postgres://user:password@host:port/database)"
     assert url_failure("postgres://:pw@localhost/db") == "08001: postgres URL: the user is missing (postgres://user:password@host:port/database)"
-    assert url_failure("postgres://app@/db") == "08001: postgres URL: the host is missing; std.postgres has no Unix sockets, so write localhost (postgres://user:password@host:port/database)"
+    assert url_failure("postgres://app@/db") == "08001: postgres URL: the host is missing; zontan-postgres has no Unix sockets, so write localhost (postgres://user:password@host:port/database)"
     assert url_failure("postgres://app@localhost:0/db") == "08001: postgres URL: the port `0` is not a number from 1 to 65535"
     assert url_failure("postgres://app@localhost:65536/db") == "08001: postgres URL: the port `65536` is not a number from 1 to 65535"
     assert url_failure("postgres://app@localhost:+80/db") == "08001: postgres URL: the port `+80` is not a number from 1 to 65535"
@@ -1671,8 +1671,8 @@ test "URL: every mistake is an 08001 error that names the fix" {
     assert url_failure("postgres://app@localhost/shop?sslmode=prefer") == "08001: postgres URL: sslmode=prefer may fall back to plaintext; choose sslmode=disable or sslmode=require"
     assert url_failure("postgres://app@localhost/shop?sslmode=allow") == "08001: postgres URL: sslmode=allow may fall back to plaintext; choose sslmode=disable or sslmode=require"
     assert url_failure("postgres://app@localhost/shop?sslmode=on") == "08001: postgres URL: sslmode=on: use disable, require, verify-ca or verify-full"
-    assert url_failure("postgres://app@localhost/shop?channel_binding=require") == "08001: postgres URL: channel_binding=require: std.postgres has no channel binding; use channel_binding=prefer or leave it out"
-    assert url_failure("postgres://app@localhost/shop?connect_timeout=5") == "08001: postgres URL: unknown parameter `connect_timeout`; std.postgres reads sslmode, application_name, channel_binding"
+    assert url_failure("postgres://app@localhost/shop?channel_binding=require") == "08001: postgres URL: channel_binding=require: zontan-postgres has no channel binding; use channel_binding=prefer or leave it out"
+    assert url_failure("postgres://app@localhost/shop?connect_timeout=5") == "08001: postgres URL: unknown parameter `connect_timeout`; zontan-postgres reads sslmode, application_name, channel_binding"
 }
 
 test "URL: no error shows the password" {
@@ -1824,7 +1824,7 @@ test "SCRAM: a server-first message the client refuses" {
     assert scram_final("pw", "abc", bare, "r=abcd,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=0").is_err()
     assert scram_final("pw", "abc", bare, "r=abcd,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=1000001").is_err()
     assert scram_final("pw", "abc", bare, "r=abcd,s=W22ZaJ0SNY7soEsUEjb6gQ==").is_err()
-    assert scram_final("pw", "abc", bare, "m=x,r=abcd,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096") == Err("the server's SCRAM message asks for an extension std.postgres does not have")
+    assert scram_final("pw", "abc", bare, "m=x,r=abcd,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096") == Err("the server's SCRAM message asks for an extension zontan-postgres does not have")
 }
 
 test "MD5 password: md5 of the hex md5 of password and user, then the salt" {
@@ -2148,13 +2148,13 @@ test "flow: authentication the client refuses" uses net, task {
     assert refused_with(skipped_final, "app:pencil") == "08001: 127.0.0.1:PORT: the server ended SCRAM without its signature"
     assert refused_with(auth_request(AUTH_SASL, cstring(SCRAM_MECHANISM) + b"".push(NUL)) + auth_request(AUTH_SASL_CONTINUE, to_bytes("r=other,s=${TEST_SALT},i=4096")), "app:pencil") == "08001: 127.0.0.1:PORT: the server's SCRAM nonce does not extend the client's"
     assert refused_with(auth_request(AUTH_SASL, cstring(SCRAM_MECHANISM) + b"".push(NUL)) + auth_request(AUTH_SASL_CONTINUE, to_bytes("r=${TEST_NONCE}x,s=${TEST_SALT},i=2000000000")), "app:pencil") == "08001: 127.0.0.1:PORT: the server's SCRAM iteration count is not a number from 1 to 1000000"
-    assert refused_with(auth_request(AUTH_SASL, cstring("SCRAM-SHA-256-PLUS") + b"".push(NUL)), "app:pencil") == "08001: 127.0.0.1:PORT: the server offers SASL SCRAM-SHA-256-PLUS; std.postgres speaks SCRAM-SHA-256 without channel binding"
+    assert refused_with(auth_request(AUTH_SASL, cstring("SCRAM-SHA-256-PLUS") + b"".push(NUL)), "app:pencil") == "08001: 127.0.0.1:PORT: the server offers SASL SCRAM-SHA-256-PLUS; zontan-postgres speaks SCRAM-SHA-256 without channel binding"
     assert refused_with(auth_request(AUTH_CLEARTEXT, b""), "app:pencil") == "08001: 127.0.0.1:PORT: ${CLEARTEXT_TEXT}"
-    assert refused_with(auth_request(AUTH_GSS, b""), "app:pencil") == "08001: 127.0.0.1:PORT: the server asks for GSSAPI authentication; std.postgres speaks trust, SCRAM-SHA-256 and MD5"
-    assert refused_with(auth_request(AUTH_SSPI, b""), "app:pencil") == "08001: 127.0.0.1:PORT: the server asks for SSPI authentication; std.postgres speaks trust, SCRAM-SHA-256 and MD5"
+    assert refused_with(auth_request(AUTH_GSS, b""), "app:pencil") == "08001: 127.0.0.1:PORT: the server asks for GSSAPI authentication; zontan-postgres speaks trust, SCRAM-SHA-256 and MD5"
+    assert refused_with(auth_request(AUTH_SSPI, b""), "app:pencil") == "08001: 127.0.0.1:PORT: the server asks for SSPI authentication; zontan-postgres speaks trust, SCRAM-SHA-256 and MD5"
     assert refused_with(auth_request(AUTH_MD5, to_bytes([1, 2, 3, 4])), "app") == "08001: 127.0.0.1:PORT: the server asks for a password and the URL has none (postgres://user:password@host:port/database)"
     assert refused_with(failure_message("FATAL", "28P01", "password authentication failed for user \"app\""), "app:wrong") == "28P01: password authentication failed for user \"app\""
-    assert refused_with(failure_message("FATAL", "28P01", "password authentication failed for user \"app\""), "app:p%C3%A4ss") == "28P01: password authentication failed for user \"app\"; the password is not ASCII: std.postgres sends it as UTF-8 without SASLprep, so a password that SASLprep changes does not match"
+    assert refused_with(failure_message("FATAL", "28P01", "password authentication failed for user \"app\""), "app:p%C3%A4ss") == "28P01: password authentication failed for user \"app\"; the password is not ASCII: zontan-postgres sends it as UTF-8 without SASLprep, so a password that SASLprep changes does not match"
     assert refused_with(ready(STATUS_IDLE), "app") == "08001: 127.0.0.1:PORT: ReadyForQuery before authentication"
     assert refused_with(b"", "app") == "08001: 127.0.0.1:PORT: the server closed the connection"
     assert refused_with(message(NEGOTIATE_PROTOCOL, be32(0) + be32(0)), "app") == "08001: 127.0.0.1:PORT: the server does not speak protocol 3.0"
@@ -2180,7 +2180,7 @@ test "flow: an array parameter asks the server for the parameter types first" us
 
 test "flow: COPY is ended by the client and the session stays usable" uses net, task {
     let listener = test_listener()
-    let copy_in = bound() + message(NO_DATA, b"") + message(COPY_IN, b"".push(0) + be16(0)) + failure_message("ERROR", "57014", "COPY from stdin failed: COPY is not supported by std.postgres") + ready(STATUS_IDLE)
+    let copy_in = bound() + message(NO_DATA, b"") + message(COPY_IN, b"".push(0) + be16(0)) + failure_message("ERROR", "57014", "COPY from stdin failed: COPY is not supported by zontan-postgres") + ready(STATUS_IDLE)
     let copy_out = bound() + message(NO_DATA, b"") + message(COPY_OUT, b"".push(0) + be16(0)) + message(COPY_DATA, to_bytes("1\n")) + message(COPY_DONE, b"") + complete("COPY 1") + ready(STATUS_IDLE)
     let flight = after_auth() + copy_in + one_reply() + copy_out + one_reply()
     let server = spawn(fn() { scripted(listener, flight, false) })

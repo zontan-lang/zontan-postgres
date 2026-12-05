@@ -1,16 +1,16 @@
 #!/bin/sh
-# Compares this library with std.postgres on bench/perf/postgres of a zontan checkout: sh bench/run.sh <zontan repo> [runs] [image]
+# Compares this library with Go's pgx on the same four shapes: ZONTAN=/path/to/zontan sh bench/run.sh [runs] [image]
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
-repo=$(cd "$1" && pwd)
-runs=${2:-5}
-image=${3:-postgres:19-alpine}
+zontan=${ZONTAN:?set ZONTAN to the zontan binary}
+runs=${1:-5}
+image=${2:-postgres:19-alpine}
 w=${ZT_PG_LIB_BENCH_WORK:-$HOME/.cache/zontan-postgres-bench}
 rm -rf "$w"
 mkdir -p "$w"
 cp "$here/setup.sql" "$here/pg_hba.conf" "$here/inside.py" "$w/"
-(cd "$here/.." && "$repo/bin/zontan" build bench_postgres.zt --target linux-arm64 -o "$w/pg_lib")
-(cd "$repo" && bin/zontan build bench/perf/postgres/pg.zt --target linux-arm64 -o "$w/pg_zt")
+(cd "$here/.." && "$zontan" build bench_postgres.zt --target linux-arm64 -o "$w/pg_lib")
+(cd "$here/go" && GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -o "$w/pg_go" .)
 server=zt-pg-lib-bench-$$
 trap 'docker rm -f $server >/dev/null 2>&1' EXIT
 docker run -d --name $server -e POSTGRES_USER=bench -e POSTGRES_PASSWORD=bench -e POSTGRES_DB=bench -v "$w:/w" "$image" -c hba_file=/w/pg_hba.conf > /dev/null

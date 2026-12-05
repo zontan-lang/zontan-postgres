@@ -2,7 +2,7 @@ import os, re, statistics, subprocess, sys
 
 runs = int(sys.argv[1])
 shapes = ["point", "scan", "insert", "connect"]
-langs = [lang for lang in ["lib", "zt"] if os.path.exists("/w/pg_" + lang)]
+langs = [lang for lang in ["lib", "go"] if os.path.exists("/w/pg_" + lang)]
 env = {"DATABASE_URL": "postgres://bench:bench@127.0.0.1:5432/bench", "ZONTAN_CPUS": "1"}
 wall = {lang: {shape: [] for shape in shapes} for lang in langs}
 cpu = {lang: [] for lang in langs}
@@ -20,7 +20,7 @@ for _ in range(runs):
         peak[lang].append(usage.ru_maxrss / 1024)
         checks[lang] = re.sub(r"^\w+ \d+ us\n", "", out, flags=re.M)
 if len(langs) == 2:
-    print("checks agree" if checks["lib"] == checks["zt"] else "CHECKS DIFFER\n" + checks["lib"] + checks["zt"])
+    print("checks agree" if checks["lib"] == checks["go"] else "CHECKS DIFFER\n" + checks["lib"] + checks["go"])
 else:
     print(checks[langs[0]], end="")
 print("| shape | " + " | ".join("%s ms" % lang for lang in langs) + (" | ratio |" if len(langs) == 2 else " |"))
