@@ -6,8 +6,8 @@ and left the standard library after it; the API is the same, with `close_postgre
 
 ## Requires
 
-A Zontan newer than the 0.1.0 release: the library uses `made_here` of `std.task`, which 0.1.0 does not have. It does
-not compile with 0.1.0, and no public release has it yet.
+Zontan 0.2.0 or newer: the library uses `made_here` of `std.task`, which 0.1.0 does not have, so it does not compile
+with 0.1.0.
 
 ## Use
 
@@ -62,7 +62,7 @@ itself reports; `oracle.sh --mutants` checks that four planted bugs are caught. 
 ## Speed
 
 Measured 2026-12-05 against Go's [pgx](https://github.com/jackc/pgx) v5 with `bench/run.sh`: PostgreSQL 19.0, Linux
-arm64 container, `ZONTAN_CPUS=1`, median of 15 runs, with a compiler that is not yet in a public release.
+arm64 container, `ZONTAN_CPUS=1`, median of 15 runs, with a build of the Zontan 0.2.0 compiler made before the release.
 
 | shape | library | pgx | library / pgx |
 |---|---|---|---|
